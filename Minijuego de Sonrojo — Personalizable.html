@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Minijuego de Sonrojo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #13151a;
+      color: #f3f4f6;
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* Fondo oscuro radial con aros sutiles estilo radar */
+    .stage-bg {
+      background:
+        radial-gradient(circle at 50% 48%, rgba(244, 63, 94, 0.1) 0%, rgba(28, 30, 38, 0.96) 65%, #191b22 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .radar-ring {
+      position: absolute;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      pointer-events: none;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Animaciones reactivas del retrato */
+    @keyframes characterBounce {
+      0% { transform: scale(1) translateY(0); }
+      25% { transform: scale(1.035, 0.97) translateY(3px); }
+      55% { transform: scale(0.99, 1.02) translateY(-3px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+
+    @keyframes characterFlusterShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      20% { transform: translateX(-5px) rotate(-1.3deg); }
+      40% { transform: translateX(5px) rotate(1.3deg); }
+      60% { transform: translateX(-3px) rotate(-0.7deg); }
+      80% { transform: translateX(3px) rotate(0.7deg); }
+    }
+
+    .anim-bounce {
+      animation: characterBounce 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .anim-shake {
+      animation: characterFlusterShake 0.42s ease-in-out;
+    }
+
+    /* Partículas flotantes de corazones y destellos */
+    @keyframes floatUp {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, 0) scale(0.5) rotate(-10deg);
+      }
+      20% {
+        opacity: 1;
+        transform: translate(-50%, -14px) scale(1.08) rotate(6deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -70px) scale(0.85) rotate(-8deg);
+      }
+    }
+
+    .floating-particle {
+      position: absolute;
+      pointer-events: none;
+      animation: floatUp 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      z-index: 35;
+      filter: drop-shadow(0 2px 6px rgba(244, 63, 94, 0.5));
+    }
+
+    /* Marca de labios al besar */
+    @keyframes lipStampPop {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(1.75) rotate(var(--rot, -12deg));
+      }
+      60% {
+        opacity: 0.94;
+        transform: translate(-50%, -50%) scale(0.92) rotate(var(--rot, -12deg));
+      }
+      100% {
+        opacity: 0.86;
+        transform: translate(-50%, -50%) scale(1) rotate(var(--rot, -12deg));
+      }
+    }
+
+    .lip-mark {
+      position: absolute;
+      pointer-events: none;
+      transform: translate(-50%, -50%) rotate(var(--rot, -12deg));
+      animation: lipStampPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transition: opacity 0.45s ease;
+      z-index: 25;
+      filter: drop-shadow(0 2px 4px rgba(136, 19, 55, 0.45));
+    }
+
+    /* Zonas interactivas sobre el rostro */
+    .face-hitbox {
+      cursor: pointer;
+      fill: rgba(244, 63, 94, 0);
+      transition: fill 0.18s ease;
+    }
+
+    .face-hitbox:hover {
+      fill: rgba(244, 63, 94, 0.11);
+    }
+
+    /* Modo calibración / ajuste de zonas */
+    .calib-zone {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      border: 2px dashed rgba(251, 113, 133, 0.9);
+      background: rgba(244, 63, 94, 0.2);
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      z-index: 40;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+      transition: box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .calib-zone:active {
+      cursor: grabbing;
+    }
+
+    .calib-zone.selected {
+      border: 2px solid #fde047;
+      background: rgba(250, 204, 21, 0.22);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.28), 0 4px 14px rgba(0, 0, 0, 0.45);
+      z-index: 45;
+    }
+
+    .calib-zone-label {
+      font-size: 9px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
+      white-space: nowrap;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    /* Botones tipo píldora inferiores */
+    .action-pill {
+      background-color: #232631;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.12s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .action-pill:hover {
+      background-color: #2b2f3d;
+      border-color: rgba(244, 63, 94, 0.38);
+      box-shadow: 0 4px 14px rgba(244, 63, 94, 0.15);
+    }
+
+    .action-pill:active {
+      transform: scale(0.94);
+    }
+
+    /* Transiciones suaves para el sonrojo dinámico */
+    #blush-overlay,
+    #sweat-overlay,
+    #portrait-tint {
+      transition: opacity 0.4s ease;
+    }
+
+    /* Animación de entrada de diálogo */
+    @keyframes textReveal {
+      from { opacity: 0.25; transform: translateY(2px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .dialogue-animate {
+      animation: textReveal 0.25s ease-out;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5">
+
+  <!-- Contenedor principal estilo tarjeta móvil -->
+  <main class="w-full max-w-[440px] flex flex-col gap-3">
+
+    <!-- 1. Barra Superior -->
+    <header class="flex items-center justify-between gap-2 px-1">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-500/15 text-rose-500 text-sm shadow-sm shrink-0">
+          ♥
+        </span>
+        <!-- Nombre opcional del personaje (vacío por defecto, editable y guardado en localStorage) -->
+        <input
+          id="character-name-input"
+          type="text"
+          maxlength="24"
+          placeholder="Nombre (opcional)"
+          aria-label="Nombre del personaje (opcional)"
+          class="w-full max-w-[155px] bg-transparent border-b border-transparent hover:border-white/15 focus:border-rose-400/70 focus:outline-none text-sm sm:text-base font-extrabold tracking-wide text-gray-100 placeholder:text-gray-500 placeholder:font-semibold transition px-0.5 py-0.5 truncate"
+        />
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Botón Cambiar foto -->
+        <label
+          for="portrait-upload"
+          title="Cambiar foto"
+          class="cursor-pointer px-2.5 h-8 rounded-full bg-[#222530] hover:bg-[#2b2f3d] border border-white/10 flex items-center justify-center gap-1 text-gray-200 text-xs font-semibold transition active:scale-95"
+        >
+          <span>🖼️</span>
+          <span class="hidden sm:inline">Cambiar foto</span>
+          <input id="portrait-upload" type="file" accept="image/*" class="hidden" />
+        </label>
+
+        <!-- Botón Ajustar zonas -->
+        <button
+          id="calibrate-btn"
+          type="button"
+          title="Ajustar zonas"
+          class="px-2.5 h-8 rounded-full bg-[#222530] hover:bg-[#2b2f3d] border border-white/10 flex items-center justify-center gap-1 text-gray-200 text-xs font-semibold transition active:scale-95"
+        >
+          <span>🔧</span>
+          <span class="hidden sm:inline">Ajustar zonas</span>
+        </button>
+
+        <!-- Botón de sonido -->
+        <button
+          id="sound-toggle"
+          type="button"
+          aria-label="Activar o desactivar sonido"
+          title="Sonido"
+          class="w-8 h-8 rounded-full bg-[#222530] hover:bg-[#2b2f3d] border border-white/10 flex items-center justify-center text-gray-300 text-xs transition active:scale-95"
+        >
+          🔊
+        </button>
+
+        <!-- Botón Reiniciar -->
+        <button
+          id="reset-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-full bg-[#222530] hover:bg-[#2c303e] border border-white/10 text-xs sm:text-sm font-semibold text-gray-200 transition active:scale-95 shadow-sm"
+        >
+          Reiniciar
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. Escenario Interactivo Principal con Retrato de YOHIOloid -->
+    <section
+      id="character-stage"
+      class="stage-bg w-full aspect-[4/3.55] rounded-2xl border border-white/[0.07] shadow-2xl flex items-center justify-center relative select-none"
+    >
+      <!-- Aros decorativos sutiles -->
+      <div class="radar-ring w-40 h-40"></div>
+      <div class="radar-ring w-64 h-64"></div>
+      <div class="radar-ring" style="width: 22rem; height: 22rem;"></div>
+
+      <!-- Píldora superior izquierda: "Toca su cara para besar" -->
+      <div
+        id="stage-hint"
+        class="absolute top-3 left-3 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#252834]/90 backdrop-blur-md border border-white/10 shadow-md pointer-events-none"
+      >
+        <span id="stage-hint-icon" class="text-xs leading-none">💋</span>
+        <span id="stage-hint-text" class="text-[11px] sm:text-xs font-semibold text-gray-200">
+          Toca su cara para besar
+        </span>
+      </div>
+
+      <!-- Notificación rápida superior derecha -->
+      <div
+        id="zone-toast"
+        class="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-full bg-rose-500/90 text-white text-[11px] font-bold shadow-md pointer-events-none opacity-0 transition-opacity duration-200"
+      ></div>
+
+      <!-- Capa de efectos (marcas de labios y corazones flotantes) -->
+      <div id="fx-layer" class="absolute inset-0 z-25 pointer-events-none overflow-hidden"></div>
+
+      <!-- Contenedor animado del retrato del personaje -->
+      <div
+        id="character-rig"
+        class="relative w-[72%] max-w-[275px] aspect-square rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.55)] border border-white/10 z-10 bg-[#1e2029]"
+      >
+        <!-- Placeholder estético por defecto (visible si no se ha subido foto) -->
+        <div
+          id="default-avatar"
+          class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#252836] to-[#1a1c26] p-4 text-center select-none pointer-events-none"
+        >
+          <svg class="w-24 h-24 text-rose-400/40" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="36" r="18" />
+            <path d="M18 88C18 68 32 58 50 58C68 58 82 68 82 88" />
+          </svg>
+          <span class="text-[11px] font-medium text-gray-400">
+            Sube una foto en <strong class="text-rose-300">«Cambiar foto»</strong>
+          </span>
+        </div>
+
+        <!-- Imagen personalizada del personaje -->
+        <img
+          id="character-img"
+          src=""
+          alt="Personaje"
+          class="hidden w-full h-full object-cover object-top select-none pointer-events-none"
+        />
+
+        <!-- Tinte cálido rosado progresivo sobre toda la foto -->
+        <div
+          id="portrait-tint"
+          class="absolute inset-0 pointer-events-none mix-blend-multiply"
+          style="background: radial-gradient(circle at 50% 48%, rgba(244, 63, 94, 0.52) 0%, rgba(225, 29, 72, 0.18) 75%, transparent 100%); opacity: 0;"
+        ></div>
+
+        <!-- Capa SVG superpuesta: Sonrojo realista en mejillas, gota de sudor anime y zonas táctiles -->
+        <svg
+          id="portrait-overlay-svg"
+          viewBox="0 0 300 300"
+          class="absolute inset-0 w-full h-full z-20"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <radialGradient id="cheekBlushGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.82" />
+              <stop offset="58%" stop-color="#fb7185" stop-opacity="0.46" />
+              <stop offset="100%" stop-color="#fb7185" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Sonrojo progresivo dinámico alineado a las mejillas calibradas -->
+          <g id="blush-overlay" opacity="0.06" pointer-events="none">
+            <!-- Mejilla izquierda -->
+            <ellipse id="blush-left" cx="114" cy="144" rx="23" ry="13" transform="rotate(-7 114 144)" fill="url(#cheekBlushGrad)" />
+            <!-- Mejilla derecha -->
+            <ellipse id="blush-right" cx="188" cy="138" rx="23" ry="13" transform="rotate(-7 188 138)" fill="url(#cheekBlushGrad)" />
+            <!-- Puente nasal -->
+            <ellipse id="blush-bridge" cx="151" cy="141" rx="18" ry="6" transform="rotate(-7 151 141)" fill="#fb7185" opacity="0.42" />
+            <!-- Rayitas anime de sonrojo -->
+            <g id="blush-lines-left" stroke="#e11d48" stroke-width="2.1" stroke-linecap="round" opacity="0.72">
+              <line x1="103" y1="142" x2="99" y2="149" />
+              <line x1="110" y1="141" x2="106" y2="148" />
+              <line x1="117" y1="140" x2="113" y2="147" />
+            </g>
+            <g id="blush-lines-right" stroke="#e11d48" stroke-width="2.1" stroke-linecap="round" opacity="0.72">
+              <line x1="181" y1="136" x2="177" y2="143" />
+              <line x1="188" y1="135" x2="184" y2="142" />
+              <line x1="195" y1="134" x2="191" y2="141" />
+            </g>
+          </g>
+
+          <!-- Gota de sudor nervioso anime (aparece al subir el sonrojo) -->
+          <g id="sweat-overlay" opacity="0" pointer-events="none">
+            <path
+              id="sweat-path"
+              d="M214 102 C214 102, 208 113, 208 117 C208 120.5, 211 123, 214 123 C217 123, 220 120.5, 220 117 C220 113, 214 102, 214 102 Z"
+              fill="#bae6fd"
+              stroke="#0284c7"
+              stroke-width="1.2"
+            />
+          </g>
+
+          <!-- Zonas interactivas calibrables en tiempo real -->
+          <g id="hitboxes">
+            <!-- Frente -->
+            <ellipse
+              id="hitbox-frente"
+              class="face-hitbox"
+              data-zone="frente"
+              data-id="frente"
+              cx="148"
+              cy="84"
+              rx="42"
+              ry="20"
+            />
+            <!-- Mejilla izquierda -->
+            <ellipse
+              id="hitbox-mejillaIzq"
+              class="face-hitbox"
+              data-zone="mejilla"
+              data-id="mejillaIzq"
+              cx="113"
+              cy="146"
+              rx="22"
+              ry="20"
+            />
+            <!-- Mejilla derecha -->
+            <ellipse
+              id="hitbox-mejillaDer"
+              class="face-hitbox"
+              data-zone="mejilla"
+              data-id="mejillaDer"
+              cx="190"
+              cy="140"
+              rx="22"
+              ry="20"
+            />
+            <!-- Nariz -->
+            <circle
+              id="hitbox-nariz"
+              class="face-hitbox"
+              data-zone="nariz"
+              data-id="nariz"
+              cx="154"
+              cy="156"
+              r="14"
+            />
+            <!-- Labios -->
+            <ellipse
+              id="hitbox-labios"
+              class="face-hitbox"
+              data-zone="labios"
+              data-id="labios"
+              cx="157"
+              cy="181"
+              rx="25"
+              ry="13"
+            />
+          </g>
+        </svg>
+
+        <!-- Capa interactiva para arrastrar zonas en Modo Ajuste -->
+        <div id="calibration-layer" class="hidden absolute inset-0 z-30 bg-black/25 backdrop-blur-[1px]"></div>
+      </div>
+    </section>
+
+    <!-- Panel de Controles de Calibración (visible solo en modo "Ajustar zonas") -->
+    <section
+      id="calibration-panel"
+      class="hidden w-full rounded-2xl bg-[#1d2029] border border-amber-400/35 p-3.5 flex flex-col gap-3 shadow-lg"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-sm">🎯</span>
+          <span class="text-xs sm:text-[13px] font-bold text-amber-300 truncate">
+            Zona seleccionada: <span id="selected-zone-name" class="text-white">Labios</span>
+          </span>
+        </div>
+
+        <button
+          id="fit-toggle-btn"
+          type="button"
+          class="px-2.5 py-1 rounded-lg bg-[#272b38] hover:bg-[#323747] border border-white/10 text-[11px] font-semibold text-gray-200 transition active:scale-95 shrink-0"
+        >
+          Encuadre: <span id="fit-mode-label" class="text-rose-300">Cover</span>
+        </button>
+      </div>
+
+      <!-- Slider de tamaño -->
+      <div class="flex items-center gap-3">
+        <label for="zone-size-slider" class="text-xs font-semibold text-gray-300 shrink-0">
+          Tamaño
+        </label>
+        <input
+          id="zone-size-slider"
+          type="range"
+          min="6"
+          max="38"
+          step="1"
+          value="16"
+          class="w-full accent-rose-500 cursor-pointer"
+        />
+        <span id="zone-size-value" class="text-xs font-bold text-gray-200 tabular-nums w-9 text-right">
+          16%
+        </span>
+      </div>
+
+      <!-- Botones Guardar y Restablecer -->
+      <div class="flex items-center gap-2 pt-0.5">
+        <button
+          id="reset-zones-btn"
+          type="button"
+          class="flex-1 py-2 px-3 rounded-xl bg-[#272b38] hover:bg-[#323747] border border-white/10 text-xs font-semibold text-gray-200 transition active:scale-95"
+        >
+          Restablecer posiciones
+        </button>
+        <button
+          id="save-zones-btn"
+          type="button"
+          class="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-md shadow-rose-600/25 transition active:scale-95"
+        >
+          Guardar
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. Botones de Acción Rápida (4 píldoras en español) -->
+    <section aria-label="Acciones de beso" class="grid grid-cols-4 gap-2">
+      <button
+        type="button"
+        data-action="mejilla"
+        class="action-pill py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-xs sm:text-[13px] font-semibold text-gray-100"
+      >
+        <span class="text-sm leading-none">💋</span>
+        <span>Mejilla</span>
+      </button>
+
+      <button
+        type="button"
+        data-action="frente"
+        class="action-pill py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-xs sm:text-[13px] font-semibold text-gray-100"
+      >
+        <span class="text-sm leading-none">✨</span>
+        <span>Frente</span>
+      </button>
+
+      <button
+        type="button"
+        data-action="nariz"
+        class="action-pill py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-xs sm:text-[13px] font-semibold text-gray-100"
+      >
+        <span class="text-sm leading-none">👃</span>
+        <span>Nariz</span>
+      </button>
+
+      <button
+        type="button"
+        data-action="labios"
+        class="action-pill py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-xs sm:text-[13px] font-semibold text-gray-100"
+      >
+        <span class="text-sm leading-none">❤️</span>
+        <span>Labios</span>
+      </button>
+    </section>
+
+    <!-- 4. Cuadro de Diálogo y Reacciones -->
+    <section
+      aria-live="polite"
+      class="w-full rounded-2xl bg-[#1d2029] border border-white/[0.07] p-3.5 sm:p-4 flex items-center gap-3.5 shadow-lg min-h-[96px]"
+    >
+      <!-- Icono cuadrado de burbuja de chat a la izquierda -->
+      <div class="w-10 h-10 rounded-xl bg-[#272b38] border border-white/5 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5 text-rose-400" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+        </svg>
+      </div>
+      <!-- Nombre opcional del personaje y frase reaccionando en español -->
+      <div class="flex flex-col gap-1 min-w-0">
+        <span
+          id="dialogue-speaker"
+          class="hidden text-xs sm:text-sm font-bold text-rose-400 tracking-wide"
+        ></span>
+        <p
+          id="dialogue-text"
+          class="text-xs sm:text-[14px] leading-relaxed font-medium text-gray-100"
+        >
+          «¿Necesitas algo? No te quedes mirándome así como si nada...»
+        </p>
+      </div>
+    </section>
+
+    <!-- 5. Medidor de Sonrojo Inferior -->
+    <footer class="pt-0.5 px-0.5 flex flex-col gap-2">
+      <div class="flex items-center justify-between text-xs sm:text-[13px]">
+        <div class="flex items-center gap-1.5">
+          <span class="font-semibold text-gray-300">Medidor de sonrojo</span>
+          <span id="status-label" class="text-gray-400 font-medium">(Tranquilo)</span>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <span class="text-gray-400 font-medium">
+            Besos: <strong id="kiss-count" class="text-gray-200 font-semibold">0</strong>
+          </span>
+          <span id="blush-percent" class="text-sm sm:text-base font-extrabold text-gray-100 tabular-nums">
+            0%
+          </span>
+        </div>
+      </div>
+
+      <!-- Barra de progreso redondeada -->
+      <div class="w-full h-2.5 rounded-full bg-[#242733] overflow-hidden border border-white/5 p-[1px]">
+        <div
+          id="blush-bar"
+          class="h-full rounded-full transition-all duration-300 ease-out"
+          style="width: 0%; background: linear-gradient(90deg, #e11d48 0%, #fb7185 60%, #fda4af 100%);"
+        ></div>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'generic_blush_game_zones_v1';
+      const NAME_STORAGE_KEY = 'generic_blush_game_name_v1';
+      const PHOTO_STORAGE_KEY = 'generic_blush_game_photo_v1';
+
+      // --- Posiciones por defecto en porcentajes (0-100%) respecto al contenedor de la foto ---
+      const DEFAULT_ZONES = {
+        frente:     { label: 'Frente',       zone: 'frente',  x: 49, y: 28, r: 16, ratio: 0.50 },
+        mejillaIzq: { label: 'Mejilla Izq.', zone: 'mejilla', x: 38, y: 49, r: 13, ratio: 0.85 },
+        mejillaDer: { label: 'Mejilla Der.', zone: 'mejilla', x: 63, y: 47, r: 13, ratio: 0.85 },
+        nariz:      { label: 'Nariz',        zone: 'nariz',   x: 51, y: 52, r: 9,  ratio: 1.00 },
+        labios:     { label: 'Labios',       zone: 'labios',  x: 52, y: 60, r: 14, ratio: 0.56 }
+      };
+
+      function cloneZones(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function loadSavedZones() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { zones: cloneZones(DEFAULT_ZONES), fitMode: 'cover' };
+          const parsed = JSON.parse(raw);
+          const merged = cloneZones(DEFAULT_ZONES);
+          if (parsed && parsed.zones) {
+            Object.keys(merged).forEach((k) => {
+              if (parsed.zones[k]) {
+                merged[k] = { ...merged[k], ...parsed.zones[k] };
+              }
+            });
+          }
+          return {
+            zones: merged,
+            fitMode: parsed && parsed.fitMode === 'contain' ? 'contain' : 'cover'
+          };
+        } catch (err) {
+          return { zones: cloneZones(DEFAULT_ZONES), fitMode: 'cover' };
+        }
+      }
+
+      function saveZonesToStorage() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ zones: state.zones, fitMode: state.fitMode })
+          );
+        } catch (err) {
+          // Ignorar si localStorage no está disponible
+        }
+      }
+
+      function loadSavedName() {
+        try {
+          return localStorage.getItem(NAME_STORAGE_KEY) || '';
+        } catch (err) {
+          return '';
+        }
+      }
+
+      function saveName(name) {
+        try {
+          const clean = (name || '').trim();
+          if (clean) {
+            localStorage.setItem(NAME_STORAGE_KEY, clean);
+          } else {
+            localStorage.removeItem(NAME_STORAGE_KEY);
+          }
+        } catch (err) {
+          // Ignorar si localStorage no está disponible
+        }
+      }
+
+      function loadSavedPhoto() {
+        try {
+          return localStorage.getItem(PHOTO_STORAGE_KEY) || '';
+        } catch (err) {
+          return '';
+        }
+      }
+
+      function savePhoto(dataUrl) {
+        try {
+          if (dataUrl) {
+            localStorage.setItem(PHOTO_STORAGE_KEY, dataUrl);
+          }
+          return true;
+        } catch (err) {
+          // Cuota excedida si la imagen es muy grande; funciona en la sesión actual
+          return false;
+        }
+      }
+
+      const initialConfig = loadSavedZones();
+      const initialName = loadSavedName();
+      const initialPhoto = loadSavedPhoto();
+
+      // --- Estado del Juego ---
+      const state = {
+        blush: 0,
+        kisses: 0,
+        soundEnabled: true,
+        lipMarks: [],
+        lastLineIndex: {},
+        isCalibrating: false,
+        selectedZoneId: 'labios',
+        zones: initialConfig.zones,
+        fitMode: initialConfig.fitMode,
+        characterName: initialName
+      };
+
+      const MAX_LIP_MARKS = 12;
+
+      // --- Configuración de Zonas (en español) ---
+      const ZONES = {
+        mejilla: { label: 'Mejilla', gain: 8 },
+        frente:  { label: 'Frente',  gain: 6 },
+        nariz:   { label: 'Nariz',   gain: 10 },
+        labios:  { label: 'Labios',  gain: 15 }
+      };
+
+      // --- Frases y Reacciones Universales (para cualquier personaje) ---
+      const DIALOGUES = {
+        tranquilo: {
+          mejilla: [
+            '¿Q-qué fue eso? ¡No puedes besarle la mejilla a alguien tan de repente!',
+            '¡Oye! Respeta mi espacio personal... Al menos avisa primero.',
+            '¿En serio acabas de hacer eso? Hmph, no creas que me tomaste desprevenido.'
+          ],
+          frente: [
+            '¿En la frente? ¿Qué soy, un niño pequeño para ti? Basta...',
+            'Tch... Eso fue demasiado tierno. No te emociones tanto.',
+            '¡E-ey, no me despeines así! Eso no se vale.'
+          ],
+          nariz: [
+            '¿E-en mi nariz? ¿Qué clase de broma rara es esa?',
+            'Deja de tocar— ¡espera, la besaste! ¿Te estás burlando de mí?',
+            '¡Gah! No acerques tanto tu cara sin avisar primero.'
+          ],
+          labios: [
+            '¿Acabas de besarme? Aléjate antes de que pierda la paciencia...',
+            '¡¿Q-qué crees que estás haciendo?! ¡En los labios, sin más!',
+            '¡O-oye!! No puedes robarme un beso como si no pasara nada.'
+          ]
+        },
+        nervioso: {
+          mejilla: [
+            '¿O-otra vez en la mejilla? ¡Mi cara no es para que practiques!',
+            '¡Deja de sonreír así! No estoy sonrojado, es que hace calor aquí...',
+            'T-te estás volviendo demasiado atrevido conmigo...'
+          ],
+          frente: [
+            'E-en la frente otra vez no... ¿Por qué me late tan rápido el corazón?',
+            'Ugh... Lo haces a propósito para ponerme nervioso, ¿verdad?',
+            'N-no te burles de mi cara... aunque tampoco dije que pararas.'
+          ],
+          nariz: [
+            '¡D-deja de besarme la nariz! ¡Me estás haciendo arder toda la cara!',
+            '¿Por qué un beso tan pequeño en la nariz da tanta vergüenza? ¡Para ya!',
+            'E-eres imposible... Mira qué cerca estás...'
+          ],
+          labios: [
+            '¡O-otra vez no!! ¡Se me va a salir el corazón del pecho!',
+            '¡N-no tienes vergüenza! ¿Cómo quieres que reaccione si me besas así?',
+            'M-mi corazón va demasiado rápido... Dame un segundo para respirar.'
+          ]
+        },
+        sonrojado: {
+          mejilla: [
+            'Y-ya ni siquiera puedo mantener mi pose seria... Tú ganas, ¿contento?',
+            'M-me arden las mejillas... Mira lo que me estás haciendo...',
+            '¡No me mires tan de cerca! Ya sé que estoy completamente rojo...'
+          ],
+          frente: [
+            'E-eso es jugar sucio... Besar mi frente como si de verdad te importara...',
+            'S-se supone que debía mantener la calma aquí, no ser un desastre sonrojado...',
+            'Q-quédate ahí... ¡No, espera, mejor no me mires a la cara!'
+          ],
+          nariz: [
+            '¡Eep—! Deja de molestar mi nariz, estoy perdiendo toda la compostura...',
+            'J-juro que voy a sobrecalentarme si sigues haciendo eso...',
+            'D-de verdad conoces cada uno de mis puntos débiles, ¿no?'
+          ],
+          labios: [
+            '¡Mmh—! S-si sigues besándome así no te voy a dejar ir...',
+            'S-se me olvidó todo lo que iba a decir... ¡Solo pienso en ti!',
+            'E-es demasiado... ¡Siento que la cara me va a estallar!'
+          ]
+        },
+        desbordado: {
+          mejilla: [
+            'M-me tienes completamente derretido... Bésame si quieres, ya me rendí...',
+            'A estas alturas tengo toda la cara carmesí... ¿Ya estás satisfecho?',
+            'Haa... De verdad te encanta provocarme hasta que no pueda ni hablar...'
+          ],
+          frente: [
+            'Qué calidez... Sinceramente podría quedarme así contigo para siempre...',
+            'Rompiste por completo mi actitud fría... Y tampoco es que me moleste.',
+            'Cada vez que besas mi frente me dejas la mente totalmente en blanco...'
+          ],
+          nariz: [
+            '¿C-cómo es que un beso en la nariz todavía me marea? Eres letal...',
+            'Me rindo... Haz lo que quieras, estoy totalmente a tu merced.',
+            'M-me da vueltas la cabeza... Eres demasiado cariñoso conmigo...'
+          ],
+          labios: [
+            'Nnh... ¿Otro más? Me estás consintiendo demasiado...',
+            'Y-ya no doy más... Solo quédate cerca de mí, ¿sí?',
+            'Me dejaste completamente perdido... Dame un beso más.'
+          ]
+        },
+        maximo: [
+          '¡¡100% SOBRECARGA!! N-no aguanto más... ¡Mi corazón es completamente tuyo!',
+          '¡¡Sonrojo al máximo!! Me derrotaste por completo... ¿Feliz ahora? ♥',
+          '¡¡Sobrecalentamiento total!! S-solo tú puedes hacerme perder así la calma...'
+        ]
+      };
+
+      // --- Referencias al DOM ---
+      const stageEl = document.getElementById('character-stage');
+      const characterRig = document.getElementById('character-rig');
+      const characterImg = document.getElementById('character-img');
+      const defaultAvatar = document.getElementById('default-avatar');
+      const characterNameInput = document.getElementById('character-name-input');
+      const dialogueSpeaker = document.getElementById('dialogue-speaker');
+      const portraitUpload = document.getElementById('portrait-upload');
+      const portraitTint = document.getElementById('portrait-tint');
+      const blushOverlay = document.getElementById('blush-overlay');
+      const blushLeft = document.getElementById('blush-left');
+      const blushRight = document.getElementById('blush-right');
+      const blushBridge = document.getElementById('blush-bridge');
+      const blushLinesLeft = document.getElementById('blush-lines-left');
+      const blushLinesRight = document.getElementById('blush-lines-right');
+      const sweatOverlay = document.getElementById('sweat-overlay');
+      const sweatPath = document.getElementById('sweat-path');
+      const fxLayer = document.getElementById('fx-layer');
+      const stageHintIcon = document.getElementById('stage-hint-icon');
+      const stageHintText = document.getElementById('stage-hint-text');
+      const zoneToast = document.getElementById('zone-toast');
+      const calibrateBtn = document.getElementById('calibrate-btn');
+      const calibrationLayer = document.getElementById('calibration-layer');
+      const calibrationPanel = document.getElementById('calibration-panel');
+      const selectedZoneName = document.getElementById('selected-zone-name');
+      const zoneSizeSlider = document.getElementById('zone-size-slider');
+      const zoneSizeValue = document.getElementById('zone-size-value');
+      const fitToggleBtn = document.getElementById('fit-toggle-btn');
+      const fitModeLabel = document.getElementById('fit-mode-label');
+      const resetZonesBtn = document.getElementById('reset-zones-btn');
+      const saveZonesBtn = document.getElementById('save-zones-btn');
+      const soundToggleBtn = document.getElementById('sound-toggle');
+      const resetBtn = document.getElementById('reset-btn');
+      const dialogueText = document.getElementById('dialogue-text');
+      const statusLabel = document.getElementById('status-label');
+      const kissCountEl = document.getElementById('kiss-count');
+      const blushPercentEl = document.getElementById('blush-percent');
+      const blushBarEl = document.getElementById('blush-bar');
+
+      // --- Aplicar nombre opcional del personaje ---
+      function applyCharacterName(name) {
+        const clean = (name || '').trim();
+        state.characterName = clean;
+        if (clean) {
+          dialogueSpeaker.textContent = `${clean}:`;
+          dialogueSpeaker.classList.remove('hidden');
+        } else {
+          dialogueSpeaker.textContent = '';
+          dialogueSpeaker.classList.add('hidden');
+        }
+      }
+
+      // --- Mostrar foto personalizada o placeholder ---
+      function applyCharacterPhoto(src) {
+        if (src) {
+          characterImg.src = src;
+          characterImg.classList.remove('hidden');
+          defaultAvatar.classList.add('hidden');
+        } else {
+          characterImg.src = '';
+          characterImg.classList.add('hidden');
+          defaultAvatar.classList.remove('hidden');
+        }
+      }
+
+      // --- Aplicar encuadre de imagen (cover / contain) ---
+      function applyFitMode() {
+        characterImg.classList.remove('object-cover', 'object-contain', 'object-top', 'object-center');
+        if (state.fitMode === 'contain') {
+          characterImg.classList.add('object-contain', 'object-center');
+          fitModeLabel.textContent = 'Contain';
+        } else {
+          characterImg.classList.add('object-cover', 'object-top');
+          fitModeLabel.textContent = 'Cover';
+        }
+      }
+
+      // --- Sincronizar hitboxes SVG, sonrojo y gota de sudor con las coordenadas calibradas ---
+      function applyZonesToSVG() {
+        Object.keys(state.zones).forEach((id) => {
+          const z = state.zones[id];
+          const el = document.getElementById(`hitbox-${id}`);
+          if (!el) return;
+
+          const cx = z.x * 3;
+          const cy = z.y * 3;
+          const rx = z.r * 3;
+          const ry = z.r * 3 * (z.ratio || 1);
+
+          if (el.tagName.toLowerCase() === 'circle') {
+            el.setAttribute('cx', cx.toFixed(1));
+            el.setAttribute('cy', cy.toFixed(1));
+            el.setAttribute('r', rx.toFixed(1));
+          } else {
+            el.setAttribute('cx', cx.toFixed(1));
+            el.setAttribute('cy', cy.toFixed(1));
+            el.setAttribute('rx', rx.toFixed(1));
+            el.setAttribute('ry', ry.toFixed(1));
+          }
+        });
+
+        // Alinear sonrojo dinámico con Mejilla Izq. y Mejilla Der.
+        const mL = state.zones.mejillaIzq;
+        const mR = state.zones.mejillaDer;
+        const lx = mL.x * 3;
+        const ly = mL.y * 3;
+        const lrx = Math.max(18, mL.r * 2.1);
+        const lry = Math.max(10, mL.r * 1.15);
+
+        const rx = mR.x * 3;
+        const ry = mR.y * 3;
+        const rrx = Math.max(18, mR.r * 2.1);
+        const rry = Math.max(10, mR.r * 1.15);
+
+        blushLeft.setAttribute('cx', lx.toFixed(1));
+        blushLeft.setAttribute('cy', ly.toFixed(1));
+        blushLeft.setAttribute('rx', lrx.toFixed(1));
+        blushLeft.setAttribute('ry', lry.toFixed(1));
+        blushLeft.setAttribute('transform', `rotate(-6 ${lx.toFixed(1)} ${ly.toFixed(1)})`);
+
+        blushRight.setAttribute('cx', rx.toFixed(1));
+        blushRight.setAttribute('cy', ry.toFixed(1));
+        blushRight.setAttribute('rx', rrx.toFixed(1));
+        blushRight.setAttribute('ry', rry.toFixed(1));
+        blushRight.setAttribute('transform', `rotate(-6 ${rx.toFixed(1)} ${ry.toFixed(1)})`);
+
+        const bx = (lx + rx) / 2;
+        const by = (ly + ry) / 2;
+        const brx = Math.max(12, Math.abs(rx - lx) * 0.28);
+        blushBridge.setAttribute('cx', bx.toFixed(1));
+        blushBridge.setAttribute('cy', by.toFixed(1));
+        blushBridge.setAttribute('rx', brx.toFixed(1));
+        blushBridge.setAttribute('ry', '5.5');
+        blushBridge.setAttribute('transform', `rotate(-6 ${bx.toFixed(1)} ${by.toFixed(1)})`);
+
+        // Rayitas anime siguiendo las mejillas
+        const buildLines = (cx, cy) => `
+          <line x1="${(cx - 10).toFixed(1)}" y1="${(cy - 2).toFixed(1)}" x2="${(cx - 14).toFixed(1)}" y2="${(cy + 5).toFixed(1)}" />
+          <line x1="${(cx - 3).toFixed(1)}" y1="${(cy - 3).toFixed(1)}" x2="${(cx - 7).toFixed(1)}" y2="${(cy + 4).toFixed(1)}" />
+          <line x1="${(cx + 4).toFixed(1)}" y1="${(cy - 4).toFixed(1)}" x2="${(cx).toFixed(1)}" y2="${(cy + 3).toFixed(1)}" />
+        `;
+        blushLinesLeft.innerHTML = buildLines(lx, ly);
+        blushLinesRight.innerHTML = buildLines(rx, ry);
+
+        // Gota de sudor ubicada al costado de la frente calibrada
+        const f = state.zones.frente;
+        const sx = Math.min(278, f.x * 3 + f.r * 3.1 + 14);
+        const sy = Math.max(24, f.y * 3 + 12);
+        sweatPath.setAttribute(
+          'd',
+          `M${sx} ${sy} C${sx} ${sy}, ${sx - 6} ${sy + 11}, ${sx - 6} ${sy + 15} C${sx - 6} ${sy + 18.5}, ${sx - 3} ${sy + 21}, ${sx} ${sy + 21} C${sx + 3} ${sy + 21}, ${sx + 6} ${sy + 18.5}, ${sx + 6} ${sy + 15} C${sx + 6} ${sy + 11}, ${sx} ${sy}, ${sx} ${sy} Z`
+        );
+      }
+
+      // --- Renderizar círculos arrastrables en el modo Ajuste ---
+      function renderCalibrationLayer() {
+        calibrationLayer.innerHTML = '';
+
+        Object.keys(state.zones).forEach((id) => {
+          const z = state.zones[id];
+          const el = document.createElement('div');
+          el.className = 'calib-zone' + (state.selectedZoneId === id ? ' selected' : '');
+          el.dataset.id = id;
+          el.style.left = `${z.x}%`;
+          el.style.top = `${z.y}%`;
+          el.style.width = `${z.r * 2}%`;
+          el.style.height = `${z.r * 2 * (z.ratio || 1)}%`;
+
+          const label = document.createElement('span');
+          label.className = 'calib-zone-label';
+          label.textContent = z.label;
+          el.appendChild(label);
+
+          // Drag & Drop compatible con mouse y táctil (Pointer Events)
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            state.selectedZoneId = id;
+            updateSelectedZoneUI();
+            renderCalibrationLayer();
+
+            const activeEl = calibrationLayer.querySelector(`[data-id="${id}"]`);
+            if (!activeEl) return;
+
+            const rect = calibrationLayer.getBoundingClientRect();
+
+            function onMove(moveEvent) {
+              const nx = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+              const ny = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+              state.zones[id].x = Math.max(8, Math.min(92, Math.round(nx * 10) / 10));
+              state.zones[id].y = Math.max(8, Math.min(92, Math.round(ny * 10) / 10));
+
+              activeEl.style.left = `${state.zones[id].x}%`;
+              activeEl.style.top = `${state.zones[id].y}%`;
+              applyZonesToSVG();
+            }
+
+            function onUp() {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onUp);
+              saveZonesToStorage();
+            }
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+          });
+
+          calibrationLayer.appendChild(el);
+        });
+      }
+
+      function updateSelectedZoneUI() {
+        const z = state.zones[state.selectedZoneId];
+        if (!z) return;
+        selectedZoneName.textContent = z.label;
+        zoneSizeSlider.value = Math.round(z.r);
+        zoneSizeValue.textContent = `${Math.round(z.r)}%`;
+      }
+
+      function setCalibrationMode(enabled) {
+        state.isCalibrating = enabled;
+        calibrationLayer.classList.toggle('hidden', !enabled);
+        calibrationPanel.classList.toggle('hidden', !enabled);
+
+        if (enabled) {
+          calibrateBtn.classList.add('bg-amber-500/25', 'border-amber-400/50', 'text-amber-200');
+          stageHintIcon.textContent = '🔧';
+          stageHintText.textContent = 'Arrastra cada zona sobre la cara';
+          // Mostrar brevemente el sonrojo para poder alinear las mejillas con precisión
+          blushOverlay.setAttribute('opacity', '0.68');
+          updateSelectedZoneUI();
+          renderCalibrationLayer();
+        } else {
+          calibrateBtn.classList.remove('bg-amber-500/25', 'border-amber-400/50', 'text-amber-200');
+          stageHintIcon.textContent = '💋';
+          stageHintText.textContent = 'Toca su cara para besar';
+          updateVisualBlush(state.blush);
+          saveZonesToStorage();
+        }
+      }
+
+      // Convertir coordenadas de una zona calibrada al porcentaje del escenario (fxLayer)
+      function zoneToFxCoords(zoneKey) {
+        const rigRect = characterRig.getBoundingClientRect();
+        const fxRect = fxLayer.getBoundingClientRect();
+
+        let target;
+        if (zoneKey === 'mejilla') {
+          target = Math.random() < 0.5 ? state.zones.mejillaIzq : state.zones.mejillaDer;
+        } else {
+          target = state.zones[zoneKey] || state.zones.labios;
+        }
+
+        const absX = rigRect.left + (target.x / 100) * rigRect.width;
+        const absY = rigRect.top + (target.y / 100) * rigRect.height;
+
+        return {
+          x: ((absX - fxRect.left) / fxRect.width) * 100 + (Math.random() - 0.5) * 3,
+          y: ((absY - fxRect.top) / fxRect.height) * 100 + (Math.random() - 0.5) * 2
+        };
+      }
+
+      // --- Efectos de sonido suaves con Web Audio API ---
+      let audioCtx = null;
+
+      function playKissSound(blushLevel) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+
+          // Sonido dulce de beso ("chu")
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          const baseFreq = 420 + blushLevel * 2.2;
+          osc.frequency.setValueAtTime(baseFreq * 0.72, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.09);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+
+          // Destello armónico
+          const chime = audioCtx.createOscillator();
+          const chimeGain = audioCtx.createGain();
+          chime.type = 'triangle';
+          chime.frequency.setValueAtTime(880 + blushLevel * 3, now + 0.05);
+          chime.frequency.exponentialRampToValueAtTime(1320 + blushLevel * 4, now + 0.22);
+
+          chimeGain.gain.setValueAtTime(0.001, now + 0.05);
+          chimeGain.gain.linearRampToValueAtTime(0.06, now + 0.08);
+          chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+          chime.connect(chimeGain);
+          chimeGain.connect(audioCtx.destination);
+          chime.start(now + 0.05);
+          chime.stop(now + 0.27);
+        } catch (err) {
+          // Ignorar si el navegador bloquea el audio
+        }
+      }
+
+      // --- Determinar Nivel de Sonrojo y Estado en Español ---
+      function getBlushTier(blush) {
+        if (blush >= 100) return { key: 'desbordado', status: '¡Al máximo!' };
+        if (blush >= 76) return { key: 'desbordado', status: 'Desbordado' };
+        if (blush >= 46) return { key: 'sonrojado', status: 'Sonrojado' };
+        if (blush >= 21) return { key: 'nervioso', status: 'Nervioso' };
+        return { key: 'tranquilo', status: 'Tranquilo' };
+      }
+
+      // --- Actualizar intensidad visual del sonrojo sobre el retrato ---
+      function updateVisualBlush(blush) {
+        const blushOpacity = Math.min(1, 0.06 + (blush / 100) * 0.94);
+        blushOverlay.setAttribute('opacity', blushOpacity.toFixed(2));
+
+        // Tinte cálido rosado en toda la cara cuando pasa del 40%
+        const tintOpacity = blush > 40 ? Math.min(0.85, ((blush - 40) / 60) * 0.85) : 0;
+        portraitTint.style.opacity = tintOpacity.toFixed(2);
+
+        // Gota de sudor nervioso a partir del 35%
+        sweatOverlay.setAttribute('opacity', blush >= 35 ? '0.95' : '0');
+      }
+
+      // --- Estampar marca de labios en el punto tocado ---
+      function spawnLipMark(xPercent, yPercent) {
+        const mark = document.createElement('div');
+        mark.className = 'lip-mark';
+        const rotation = Math.floor(Math.random() * 44) - 22;
+        mark.style.left = `${xPercent}%`;
+        mark.style.top = `${yPercent}%`;
+        mark.style.setProperty('--rot', `${rotation}deg`);
+
+        mark.innerHTML = `
+          <svg width="26" height="18" viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 11C7 5 13 4 18 8C23 4 29 5 33 11C28 12 22 11 18 11C14 11 8 12 3 11Z" fill="#e11d48"/>
+            <path d="M4 13C9 19 27 19 32 13C26 14 21 13 18 13C15 13 10 14 4 13Z" fill="#be123c"/>
+          </svg>
+        `;
+
+        fxLayer.appendChild(mark);
+        state.lipMarks.push(mark);
+
+        if (state.lipMarks.length > MAX_LIP_MARKS) {
+          const oldest = state.lipMarks.shift();
+          oldest.style.opacity = '0';
+          setTimeout(() => oldest.remove(), 450);
+        }
+      }
+
+      // --- Partículas de corazones flotantes ---
+      function spawnHearts(xPercent, yPercent, count = 3) {
+        const symbols = ['♥', '💕', '✨', '💗'];
+        for (let i = 0; i < count; i++) {
+          const particle = document.createElement('span');
+          particle.className = 'floating-particle text-rose-400 font-bold select-none';
+          const offsetX = (Math.random() - 0.5) * 18;
+          const offsetY = (Math.random() - 0.5) * 8;
+          particle.style.left = `${xPercent + offsetX}%`;
+          particle.style.top = `${yPercent + offsetY}%`;
+          particle.style.fontSize = `${13 + Math.floor(Math.random() * 7)}px`;
+          particle.style.animationDelay = `${i * 0.06}s`;
+          particle.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+
+          fxLayer.appendChild(particle);
+          setTimeout(() => particle.remove(), 1150);
+        }
+      }
+
+      // --- Elegir línea de diálogo sin repetir la anterior ---
+      function getDialogueLine(zone, blush) {
+        if (blush >= 100 && Math.random() < 0.65) {
+          const maxLines = DIALOGUES.maximo;
+          const idx = Math.floor(Math.random() * maxLines.length);
+          return maxLines[idx];
+        }
+
+        const tier = getBlushTier(blush).key;
+        const pool = DIALOGUES[tier][zone] || DIALOGUES.tranquilo.mejilla;
+        const cacheKey = `${tier}_${zone}`;
+        let idx = Math.floor(Math.random() * pool.length);
+
+        if (pool.length > 1 && state.lastLineIndex[cacheKey] === idx) {
+          idx = (idx + 1) % pool.length;
+        }
+        state.lastLineIndex[cacheKey] = idx;
+        return pool[idx];
+      }
+
+      // --- Animación del retrato ---
+      function triggerCharacterAnimation(blush) {
+        characterRig.classList.remove('anim-bounce', 'anim-shake');
+        void characterRig.offsetWidth;
+        if (blush >= 50) {
+          characterRig.classList.add('anim-shake');
+        } else {
+          characterRig.classList.add('anim-bounce');
+        }
+      }
+
+      // --- Notificación rápida en esquina superior derecha ---
+      let toastTimer = null;
+      function showZoneToast(zoneConfig) {
+        zoneToast.textContent = `${zoneConfig.label} +${zoneConfig.gain}%`;
+        zoneToast.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          zoneToast.style.opacity = '0';
+        }, 950);
+      }
+
+      // --- Acción Principal de Besar ---
+      function performKiss(zone, customCoords = null) {
+        if (state.isCalibrating) return;
+        const config = ZONES[zone] || ZONES.mejilla;
+
+        state.kisses += 1;
+        state.blush = Math.min(100, state.blush + config.gain);
+
+        let xPct, yPct;
+        if (customCoords) {
+          xPct = customCoords.x;
+          yPct = customCoords.y;
+        } else {
+          const coords = zoneToFxCoords(zone);
+          xPct = coords.x;
+          yPct = coords.y;
+        }
+
+        playKissSound(state.blush);
+        spawnLipMark(xPct, yPct);
+        spawnHearts(xPct, yPct - 4, state.blush >= 75 ? 4 : 2);
+        triggerCharacterAnimation(state.blush);
+        showZoneToast(config);
+
+        updateVisualBlush(state.blush);
+        const tierInfo = getBlushTier(state.blush);
+        statusLabel.textContent = `(${tierInfo.status})`;
+        kissCountEl.textContent = state.kisses;
+        blushPercentEl.textContent = `${state.blush}%`;
+        blushBarEl.style.width = `${state.blush}%`;
+
+        const line = getDialogueLine(zone, state.blush);
+        dialogueText.classList.remove('dialogue-animate');
+        void dialogueText.offsetWidth;
+        dialogueText.textContent = `«${line}»`;
+        dialogueText.classList.add('dialogue-animate');
+      }
+
+      // --- Eventos ---
+
+      // 0. Controles de calibración
+      calibrateBtn.addEventListener('click', () => {
+        setCalibrationMode(!state.isCalibrating);
+      });
+
+      saveZonesBtn.addEventListener('click', () => {
+        saveZonesToStorage();
+        setCalibrationMode(false);
+        zoneToast.textContent = '¡Zonas guardadas!';
+        zoneToast.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          zoneToast.style.opacity = '0';
+        }, 1200);
+      });
+
+      resetZonesBtn.addEventListener('click', () => {
+        state.zones = cloneZones(DEFAULT_ZONES);
+        state.fitMode = 'cover';
+        applyFitMode();
+        applyZonesToSVG();
+        updateSelectedZoneUI();
+        renderCalibrationLayer();
+        saveZonesToStorage();
+      });
+
+      zoneSizeSlider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const z = state.zones[state.selectedZoneId];
+        if (!z) return;
+        z.r = val;
+        zoneSizeValue.textContent = `${val}%`;
+        applyZonesToSVG();
+
+        const el = calibrationLayer.querySelector(`[data-id="${state.selectedZoneId}"]`);
+        if (el) {
+          el.style.width = `${z.r * 2}%`;
+          el.style.height = `${z.r * 2 * (z.ratio || 1)}%`;
+        }
+        saveZonesToStorage();
+      });
+
+      fitToggleBtn.addEventListener('click', () => {
+        state.fitMode = state.fitMode === 'cover' ? 'contain' : 'cover';
+        applyFitMode();
+        saveZonesToStorage();
+      });
+
+      // 1. Toques directos en las zonas del rostro
+      document.querySelectorAll('.face-hitbox').forEach((hitbox) => {
+        hitbox.addEventListener('click', (e) => {
+          if (state.isCalibrating) return;
+          e.stopPropagation();
+          const zone = hitbox.getAttribute('data-zone');
+          const rect = fxLayer.getBoundingClientRect();
+          const xPct = Math.max(18, Math.min(82, ((e.clientX - rect.left) / rect.width) * 100));
+          const yPct = Math.max(18, Math.min(82, ((e.clientY - rect.top) / rect.height) * 100));
+          performKiss(zone, { x: xPct, y: yPct });
+        });
+      });
+
+      // Toque general en el escenario cuenta como beso en mejilla en el punto tocado
+      stageEl.addEventListener('click', (e) => {
+        if (state.isCalibrating) return;
+        const rect = fxLayer.getBoundingClientRect();
+        const xPct = Math.max(20, Math.min(80, ((e.clientX - rect.left) / rect.width) * 100));
+        const yPct = Math.max(20, Math.min(80, ((e.clientY - rect.top) / rect.height) * 100));
+        performKiss('mejilla', { x: xPct, y: yPct });
+      });
+
+      // 2. Botones rápidos inferiores
+      document.querySelectorAll('[data-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (state.isCalibrating) return;
+          const actionZone = btn.getAttribute('data-action');
+          performKiss(actionZone);
+        });
+      });
+
+      // 3. Botón Reiniciar
+      resetBtn.addEventListener('click', () => {
+        state.blush = 0;
+        state.kisses = 0;
+        state.lastLineIndex = {};
+
+        state.lipMarks.forEach((m) => m.remove());
+        state.lipMarks = [];
+        fxLayer.innerHTML = '';
+
+        updateVisualBlush(0);
+        statusLabel.textContent = '(Tranquilo)';
+        kissCountEl.textContent = '0';
+        blushPercentEl.textContent = '0%';
+        blushBarEl.style.width = '0%';
+        zoneToast.style.opacity = '0';
+
+        dialogueText.classList.remove('dialogue-animate');
+        void dialogueText.offsetWidth;
+        dialogueText.textContent = '«¿Necesitas algo? No te quedes mirándome así como si nada...»';
+        dialogueText.classList.add('dialogue-animate');
+      });
+
+      // 4. Botón Silenciar / Activar sonido
+      soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        soundToggleBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
+        soundToggleBtn.classList.toggle('opacity-60', !state.soundEnabled);
+      });
+
+      // 5. Carga opcional de imagen personalizada desde el dispositivo
+      portraitUpload.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target.result;
+          applyCharacterPhoto(dataUrl);
+          savePhoto(dataUrl);
+          // Abrir automáticamente el modo ajuste para facilitar alinear la nueva foto
+          setCalibrationMode(true);
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // 6. Edición del nombre opcional del personaje
+      characterNameInput.addEventListener('input', (e) => {
+        applyCharacterName(e.target.value);
+        saveName(e.target.value);
+      });
+
+      // Inicializar nombre, foto, encuadre y zonas guardadas
+      characterNameInput.value = initialName;
+      applyCharacterName(initialName);
+      if (initialPhoto) {
+        applyCharacterPhoto(initialPhoto);
+      }
+      applyFitMode();
+      applyZonesToSVG();
+    })();
+  </script>
+</body>
+</html>
